@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Compte rendu TP2 - JDBC et déploiement Web</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #1d1d1f; max-width: 820px; margin: 0 auto; }
+  h1 { font-size: 20pt; color: #1f3a5f; margin: 0 0 4px; }
+  h2 { font-size: 14.5pt; color: #1f3a5f; border-bottom: 2px solid #1f3a5f; padding-bottom: 3px; margin-top: 26px; page-break-after: avoid; }
+  h3 { font-size: 12pt; color: #2c4f7c; margin: 18px 0 6px; page-break-after: avoid; }
+  .cover { text-align: center; margin: 40px 0 30px; }
+  .cover p { margin: 3px 0; }
+  .meta { color: #555; }
+  pre, code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; }
+  pre { background: #f4f6f8; border: 1px solid #dde2e7; border-radius: 4px; padding: 8px 10px; white-space: pre-wrap; page-break-inside: avoid; }
+  code { background: #f1f3f5; padding: 0 3px; border-radius: 3px; }
+  figure { margin: 12px 0 16px; text-align: center; page-break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ccc; }
+  figcaption { font-size: 9.5pt; color: #555; margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 10pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #ccd3da; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #e9eef4; }
+  .obs { background: #fff8e6; border-left: 4px solid #e0a800; padding: 6px 10px; margin: 10px 0; page-break-inside: avoid; }
+  .todo { background: #fdecec; border-left: 4px solid #c0392b; padding: 4px 10px; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Compte rendu – TP2 : JDBC et déploiement Web<br>(Bonus EL / JSTL)</h1>
+  <p class="meta">Programmation Web avancée — MP2-GL — ISIMM — 2026–2027</p>
+  <p class="meta">Encadrant : Abderrahmen Youssef</p>
+  <p><strong>Réalisé par : Salma Skhiri</strong></p>
+  <p>Dépôt GitHub : <span class="todo">https://github.com/&lt;votre-compte&gt;/TP2-JDBC-StudentWeb</span></p>
+</div>
+
+<h2>1. Environnement de travail</h2>
+<table>
+  <tr><th>Élément</th><th>Version / outil utilisé</th></tr>
+  <tr><td>SGBD</td><td>MySQL 8.4.7 (fourni par WampServer), port 3306, utilisateur <code>root</code></td></tr>
+  <tr><td>JDK</td><td>OpenJDK 17 (Microsoft Build 17.0.20)</td></tr>
+  <tr><td>Driver JDBC</td><td>MySQL Connector/J 9.7.0 (<code>mysql-connector-j-9.7.0.jar</code>)</td></tr>
+  <tr><td>Serveur d'applications</td><td>Apache Tomcat 10.1.62 (Jakarta EE 10, Servlet 6.0, JSP 3.1)</td></tr>
+  <tr><td>JSTL</td><td>Apache Taglibs 1.2.5 « migrated » vers Jakarta (jars fournis avec Tomcat 10)</td></tr>
+</table>
+<p>Organisation du dépôt :</p>
+<pre>TP2-JDBC-StudentWeb/
+├── sql/isimm_lab2.sql            Partie 1 : création et peuplement de la base
+├── jdbc/src/TestJDBC.java        Partie 2 : programme JDBC
+├── jdbc/lib/mysql-connector-j-9.7.0.jar
+├── StudentWeb/                   Parties 3 et 4 : application Web Tomcat
+│   ├── index.jsp, students.jsp, error404.jsp
+│   └── WEB-INF/web.xml, WEB-INF/lib/ (JSTL)
+├── captures/                     Captures d'écran des résultats
+└── rapport/                      Ce rapport</pre>
+
+<h2>2. Partie 1 – Configuration de la base de données MySQL</h2>
+<h3>2.1 Script SQL</h3>
+<p>J'ai regroupé toutes les instructions dans un seul script (<code>sql/isimm_lab2.sql</code>) afin de pouvoir recréer la base à l'identique à tout moment. Le <code>DROP DATABASE IF EXISTS</code> en tête permet de relancer le script plusieurs fois sans erreur, ce qui a été utile pour revenir à l'état initial avant chaque exécution du programme JDBC (qui modifie les données).</p>
+<pre>DROP DATABASE IF EXISTS isimm_lab2;
+CREATE DATABASE isimm_lab2 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE isimm_lab2;
+
+CREATE TABLE students (
+    id      INT          NOT NULL AUTO_INCREMENT,
+    name    VARCHAR(60)  NOT NULL,
+    section VARCHAR(20)  NOT NULL,
+    grade   DOUBLE       NOT NULL,
+    PRIMARY KEY (id)
+);
+
+INSERT INTO students (name, section, grade) VALUES
+    ('Ali','GL',15.5), ('Sarra','GL',12.0), ('Youssef','RT',14.0), ('Meriem','RT',17.0);
+
+SELECT COUNT(*) AS nb_students FROM students;
+SELECT * FROM students;</pre>
+<p>Exécution en ligne de commande avec le client MySQL de WAMP :</p>
+<pre>mysql -u root -t &lt; sql\isimm_lab2.sql</pre>
+
+<h3>2.2 Choix effectués</h3>
+<ul>
+  <li><strong>Jeu de caractères <code>utf8mb4</code></strong> : c'est le vrai UTF-8 complet de MySQL ; il évite les problèmes d'accents pour des noms d'étudiants.</li>
+  <li><strong><code>AUTO_INCREMENT</code></strong> sur <code>id</code> : la colonne n'est pas renseignée dans les <code>INSERT</code>, c'est MySQL qui attribue la valeur. On liste donc explicitement les colonnes <code>(name, section, grade)</code>.</li>
+  <li><strong><code>NOT NULL</code></strong> sur toutes les colonnes : un étudiant sans nom, section ou note serait refusé par le SGBD lui-même, et non seulement par l'application.</li>
+</ul>
+
+<h3>2.3 Résultat : vérification des quatre étudiants</h3>
+<figure>
+  <img src="../captures/01_mysql_creation_verification.png" alt="Création de la base">
+  <figcaption>Figure 1 – Exécution du script : <code>COUNT(*)</code> renvoie bien 4 étudiants.</figcaption>
+</figure>
+<div class="obs"><strong>Observation :</strong> le client MySQL affiche <code>12</code> et <code>14</code> au lieu de <code>12.0</code> et <code>14.0</code>. Ce n'est pas une perte de donnée : le type <code>DOUBLE</code> stocke un nombre à virgule flottante, et le client n'affiche simplement pas les zéros inutiles. Côté Java, <code>getDouble()</code> renvoie bien <code>12.0</code>.</div>
+
+<h2>3. Partie 2 – Intégration avec Java via JDBC</h2>
+<h3>3.1 Ajout du driver MySQL Connector/J</h3>
+<p>JDBC est une API standard (<code>java.sql</code>) : le JDK ne contient que des <em>interfaces</em> (<code>Connection</code>, <code>Statement</code>, <code>ResultSet</code>…). L'implémentation propre à MySQL est fournie par le driver <strong>Connector/J</strong>, qu'il faut ajouter au <em>classpath</em>. J'ai placé le jar dans <code>jdbc/lib/</code> et je compile / lance le programme ainsi :</p>
+<pre>cd jdbc
+javac -d out src/TestJDBC.java
+java -cp "out;lib/mysql-connector-j-9.7.0.jar" TestJDBC</pre>
+<p>(Sous Windows le séparateur du classpath est <code>;</code>, sous Linux/macOS c'est <code>:</code>. Dans un IDE, cela revient à ajouter le jar dans « Libraries » du projet ; avec Maven, à déclarer la dépendance <code>com.mysql:mysql-connector-j</code>.)</p>
+
+<h3>3.2 Connexion</h3>
+<pre>private static final String URL = "jdbc:mysql://localhost:3306/isimm_lab2";
+Class.forName("com.mysql.cj.jdbc.Driver");          // facultatif depuis JDBC 4
+con = DriverManager.getConnection(URL, "root", "");</pre>
+<table>
+  <tr><th>Partie de l'URL</th><th>Signification</th></tr>
+  <tr><td><code>jdbc:mysql:</code></td><td>protocole JDBC + sous-protocole : permet à <code>DriverManager</code> de choisir le driver MySQL parmi ceux enregistrés</td></tr>
+  <tr><td><code>localhost:3306</code></td><td>hôte et port du serveur MySQL (3306 = port par défaut)</td></tr>
+  <tr><td><code>isimm_lab2</code></td><td>base de données utilisée par défaut</td></tr>
+</table>
+<div class="obs"><strong>Observation :</strong> l'appel <code>Class.forName(...)</code> n'est plus obligatoire. Depuis JDBC 4, le jar contient un fichier <code>META-INF/services/java.sql.Driver</code> et le driver est chargé automatiquement (mécanisme <code>ServiceLoader</code>). Je l'ai gardé pour montrer l'étape demandée ; si le jar est absent du classpath, il produit une <code>ClassNotFoundException</code> explicite, plus parlante que l'erreur « No suitable driver found » de <code>DriverManager</code>.</div>
+
+<h3>3.3 Lecture avec <code>Statement</code> et <code>ResultSet</code></h3>
+<pre>st = con.createStatement();
+rs = st.executeQuery("SELECT * FROM students");
+while (rs.next()) {
+    int id         = rs.getInt("id");
+    String name    = rs.getString("name");
+    String section = rs.getString("section");
+    double grade   = rs.getDouble("grade");
+    ...
+}</pre>
+<p>Le <code>ResultSet</code> fonctionne comme un curseur : il est positionné <em>avant</em> la première ligne, et chaque appel à <code>next()</code> avance d'une ligne et renvoie <code>false</code> quand il n'y en a plus. Il faut donc appeler <code>next()</code> avant toute lecture. Les getters typés (<code>getInt</code>, <code>getString</code>, <code>getDouble</code>) font la conversion entre types SQL et types Java.</p>
+
+<h3>3.4 Filtrage avec <code>PreparedStatement</code></h3>
+<pre>String sql = "SELECT * FROM students WHERE section = ?";
+try (PreparedStatement ps = con.prepareStatement(sql)) {
+    ps.setString(1, "GL");
+    try (ResultSet rs = ps.executeQuery()) { ... }
+}</pre>
+<p>Le <code>?</code> est un paramètre dont la valeur est transmise séparément de la requête. Avantages par rapport à une concaténation de chaînes :</p>
+<ul>
+  <li><strong>Sécurité</strong> : la valeur n'est jamais interprétée comme du SQL, ce qui empêche l'injection SQL (par exemple une section valant <code>' OR '1'='1</code> ne renverrait aucune ligne au lieu de toute la table).</li>
+  <li><strong>Typage et échappement</strong> automatiques (<code>setString</code>, <code>setDouble</code>…), pas de guillemets à gérer à la main.</li>
+  <li><strong>Réutilisation</strong> : la même requête peut être exécutée plusieurs fois avec des valeurs différentes.</li>
+</ul>
+
+<h3>3.5 INSERT, UPDATE, DELETE avec <code>executeUpdate()</code></h3>
+<table>
+  <tr><th>Opération</th><th>Requête préparée</th><th>Valeurs</th></tr>
+  <tr><td>INSERT</td><td><code>INSERT INTO students (name, section, grade) VALUES (?, ?, ?)</code></td><td>Amine, GL, 13.5</td></tr>
+  <tr><td>UPDATE</td><td><code>UPDATE students SET grade = ? WHERE name = ?</code></td><td>16.0, Sarra</td></tr>
+  <tr><td>DELETE</td><td><code>DELETE FROM students WHERE name = ?</code></td><td>Youssef</td></tr>
+</table>
+<p><code>executeUpdate()</code> renvoie un <code>int</code> : le nombre de lignes affectées. Ici chaque opération renvoie <strong>1</strong>. Cette valeur est un moyen simple de vérifier qu'une mise à jour a réellement eu lieu : un <code>UPDATE</code> sur un nom inexistant renverrait <code>0</code> sans lever d'exception.</p>
+
+<h3>3.6 Gestion des exceptions et fermeture des ressources</h3>
+<p>Toutes les méthodes JDBC peuvent lever une <code>SQLException</code> (serveur arrêté, mauvais mot de passe, table inexistante…). Elle est capturée dans <code>main</code>, où j'affiche le message, le <code>SQLState</code> et le code d'erreur MySQL, puis la pile d'appels.</p>
+<p>Les ressources JDBC occupent des ressources côté serveur (curseurs, connexions) : il faut les fermer, dans l'ordre inverse de leur ouverture (<code>ResultSet</code> → <code>Statement</code> → <code>Connection</code>). J'ai utilisé deux techniques pour comparer :</p>
+<ul>
+  <li><strong>fermeture explicite dans un bloc <code>finally</code></strong> (méthode <code>afficherTous</code> et la <code>Connection</code> dans <code>main</code>) : exécutée même en cas d'exception, mais verbeuse ;</li>
+  <li><strong>try-with-resources</strong> (méthodes utilisant <code>PreparedStatement</code>) : toute ressource implémentant <code>AutoCloseable</code> est fermée automatiquement à la fin du bloc, dans l'ordre inverse. C'est plus court et moins risqué d'oublier une fermeture.</li>
+</ul>
+
+<h3>3.7 Résultats</h3>
+<figure>
+  <img src="../captures/02_testjdbc_execution.png" alt="Exécution TestJDBC">
+  <figcaption>Figure 2 – Sortie console de <code>TestJDBC</code> : lecture, filtrage GL, mises à jour et contenu final.</figcaption>
+</figure>
+<figure>
+  <img src="../captures/03_mysql_verification_finale.png" alt="Vérification finale dans MySQL">
+  <figcaption>Figure 3 – Vérification du contenu de la table directement dans MySQL après exécution du programme.</figcaption>
+</figure>
+<div class="obs"><strong>Observations :</strong>
+<ul>
+  <li>Après la suppression de Youssef (id 3), le nouvel étudiant Amine reçoit l'<strong>id 5</strong> et non 3 : <code>AUTO_INCREMENT</code> ne réutilise jamais une valeur déjà attribuée, ce qui garantit qu'un identifiant ne désigne jamais deux étudiants différents dans le temps.</li>
+  <li>Les notes s'affichent avec une virgule (<code>15,5</code>) dans la console : <code>printf("%.1f")</code> utilise la <em>locale</em> du système (français). La valeur en base reste <code>15.5</code> ; seule la mise en forme change.</li>
+  <li>La table de la figure 3 est identique au « contenu final » affiché par Java : les modifications sont bien persistées. Par défaut, une connexion JDBC est en mode <em>auto-commit</em>, donc chaque <code>executeUpdate()</code> est validé immédiatement.</li>
+</ul></div>
+
+<h2>4. Partie 3 – Déploiement de l'application StudentWeb sur Tomcat</h2>
+<h3>4.1 Structure et pages</h3>
+<pre>StudentWeb/
+    index.jsp        titre « StudentWeb » + lien vers students.jsp
+    students.jsp     message « Student list » (+ bonus EL/JSTL)
+    error404.jsp     page affichée pour une erreur 404
+    WEB-INF/
+        web.xml      descripteur de déploiement
+        lib/         jars JSTL</pre>
+<p>Le dossier <code>WEB-INF</code> n'est jamais accessible directement depuis un navigateur : c'est là que se trouvent la configuration et les bibliothèques. Le déploiement consiste à copier le dossier <code>StudentWeb</code> dans <code>webapps/</code> de Tomcat ; le nom du dossier devient le <em>context path</em> : <code>http://localhost:8080/StudentWeb/</code>.</p>
+
+<h3>4.2 Le fichier <code>web.xml</code></h3>
+<pre>&lt;web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0" ...&gt;
+    &lt;welcome-file-list&gt;
+        &lt;welcome-file&gt;index.jsp&lt;/welcome-file&gt;
+    &lt;/welcome-file-list&gt;
+
+    &lt;servlet&gt;
+        &lt;servlet-name&gt;StudentsPage&lt;/servlet-name&gt;
+        &lt;jsp-file&gt;/students.jsp&lt;/jsp-file&gt;
+    &lt;/servlet&gt;
+    &lt;servlet-mapping&gt;
+        &lt;servlet-name&gt;StudentsPage&lt;/servlet-name&gt;
+        &lt;url-pattern&gt;/students&lt;/url-pattern&gt;
+    &lt;/servlet-mapping&gt;
+
+    &lt;error-page&gt;
+        &lt;error-code&gt;404&lt;/error-code&gt;
+        &lt;location&gt;/error404.jsp&lt;/location&gt;
+    &lt;/error-page&gt;
+&lt;/web-app&gt;</pre>
+<ul>
+  <li><strong><code>welcome-file-list</code></strong> : quand l'URL désigne un dossier (<code>/StudentWeb/</code>), Tomcat cherche dans l'ordre les fichiers listés et sert le premier trouvé.</li>
+  <li><strong><code>servlet</code> + <code>jsp-file</code> + <code>servlet-mapping</code></strong> : une JSP est compilée par Tomcat en servlet. L'élément <code>jsp-file</code> déclare cette servlet sous un nom logique (<code>StudentsPage</code>), et <code>servlet-mapping</code> l'associe à l'URL <code>/students</code>. On obtient une URL « propre », indépendante du nom de fichier : on pourrait renommer la JSP sans changer les liens.</li>
+  <li><strong><code>error-page</code></strong> : au lieu de la page d'erreur générique de Tomcat, toute réponse 404 est redirigée en interne vers <code>error404.jsp</code>. J'y affiche l'URL demandée grâce à l'attribut de requête <code>jakarta.servlet.error.request_uri</code> que Tomcat positionne lors du transfert.</li>
+</ul>
+<div class="obs"><strong>Point important (Tomcat 10) :</strong> Tomcat 10 implémente Jakarta EE, où les paquetages <code>javax.servlet.*</code> ont été renommés <code>jakarta.servlet.*</code>. J'ai donc utilisé l'en-tête <code>web-app</code> version 6.0 avec l'espace de noms <code>https://jakarta.ee/xml/ns/jakartaee</code> plutôt que l'ancien <code>http://xmlns.jcp.org/xml/ns/javaee</code>. Pour la même raison, le nom de l'attribut d'erreur commence par <code>jakarta.</code> et non <code>javax.</code>.</div>
+
+<h3>4.3 Tests</h3>
+<figure>
+  <img src="../captures/04_accueil_welcome_file.png" alt="Page d'accueil">
+  <figcaption>Figure 4 – <code>http://localhost:8080/StudentWeb/</code> : la page d'accueil <code>index.jsp</code> est servie grâce à <code>welcome-file-list</code>.</figcaption>
+</figure>
+<figure>
+  <img src="../captures/05_mapping_students_sans_param.png" alt="Mapping /students">
+  <figcaption>Figure 5 – <code>http://localhost:8080/StudentWeb/students</code> : l'URL sans extension affiche <code>students.jsp</code> (mapping servlet / jsp-file).</figcaption>
+</figure>
+<figure>
+  <img src="../captures/07_erreur_404.png" alt="Erreur 404">
+  <figcaption>Figure 6 – <code>http://localhost:8080/StudentWeb/page-inexistante</code> : la page personnalisée <code>error404.jsp</code> est affichée (code HTTP 404 conservé).</figcaption>
+</figure>
+<div class="obs"><strong>Observation :</strong> la page d'erreur personnalisée est renvoyée avec le code HTTP <strong>404</strong> (vérifié avec <code>Invoke-WebRequest</code> sous PowerShell : la page d'accueil et <code>/students</code> répondent 200, l'URL inconnue répond 404) et non 200 : le navigateur et les moteurs de recherche savent donc toujours que la ressource n'existe pas ; seul l'affichage change.</div>
+
+<h2>5. Bonus – Expression Language (EL) et JSTL</h2>
+<h3>5.1 Bibliothèques JSTL</h3>
+<p>Les jars JSTL « classiques » (<code>jstl-1.2.jar</code>) utilisent <code>javax.servlet</code> et ne fonctionnent pas sur Tomcat 10. J'ai copié dans <code>WEB-INF/lib</code> les versions migrées vers Jakarta fournies avec Tomcat (<code>taglibs-standard-impl-1.2.5-migrated-0.0.1.jar</code> et <code>taglibs-standard-spec-1.2.5-migrated-0.0.1.jar</code>), qui acceptent l'URI indiquée dans l'énoncé :</p>
+<pre>&lt;%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %&gt;</pre>
+
+<h3>5.2 Code de <code>students.jsp</code></h3>
+<pre>&lt;h1&gt;Student list&lt;/h1&gt;
+&lt;p&gt;Valeur brute : ${param.name}&lt;/p&gt;
+
+&lt;c:if test="${empty param.name}"&gt;
+    &lt;p&gt;Aucun paramètre name fourni dans l'URL.&lt;/p&gt;
+&lt;/c:if&gt;
+&lt;c:if test="${not empty param.name}"&gt;
+    &lt;p&gt;Bonjour &lt;c:out value="${param.name}"/&gt; !&lt;/p&gt;
+&lt;/c:if&gt;
+
+&lt;c:forEach var="i" begin="1" end="5"&gt;
+    &lt;li&gt;${i}&lt;/li&gt;
+&lt;/c:forEach&gt;
+
+&lt;c:set var="filiere" value="MP2-GL ISIMM"/&gt;
+&lt;p&gt;&lt;c:out value="${filiere}"/&gt;&lt;/p&gt;</pre>
+<ul>
+  <li><code>${param.name}</code> lit le paramètre de requête <code>name</code> (équivalent de <code>request.getParameter("name")</code>, sans scriptlet Java).</li>
+  <li><code>empty</code> est vrai si la valeur est <code>null</code> <em>ou</em> une chaîne vide : il couvre donc à la fois <code>/students</code> et <code>/students?name=</code>.</li>
+  <li><code>&lt;c:forEach begin end&gt;</code> remplace une boucle <code>for</code> ; <code>&lt;c:set&gt;</code> crée une variable (portée <em>page</em> par défaut) utilisable ensuite en EL.</li>
+</ul>
+
+<h3>5.3 Résultats</h3>
+<figure>
+  <img src="../captures/06_bonus_el_jstl_name_Ali.png" alt="students?name=Ali">
+  <figcaption>Figure 7 – <code>/students?name=Ali</code> : le nom est affiché par EL et par <code>c:out</code>, la boucle 1→5 et la variable <code>c:set</code> s'affichent.</figcaption>
+</figure>
+<p>Sans paramètre (figure 5), c'est le message « Aucun paramètre name fourni » qui apparaît grâce à <code>&lt;c:if test="${empty param.name}"&gt;</code>.</p>
+
+<h3>5.4 Expérience complémentaire : <code>${...}</code> brut vs <code>&lt;c:out&gt;</code></h3>
+<p>Pour comprendre l'intérêt de <code>&lt;c:out&gt;</code>, j'ai appelé la page avec du HTML dans le paramètre : <code>/students?name=&lt;b&gt;Ali&lt;/b&gt;</code>.</p>
+<figure>
+  <img src="../captures/08_el_vs_cout_echappement.png" alt="Echappement c:out">
+  <figcaption>Figure 8 – L'EL brute interprète la balise (Ali en gras), alors que <code>c:out</code> l'affiche littéralement.</figcaption>
+</figure>
+<div class="obs"><strong>Interprétation :</strong> <code>${param.name}</code> insère la valeur telle quelle dans la page : le navigateur exécute donc le HTML fourni par l'utilisateur. Avec une balise <code>&lt;script&gt;</code>, ce serait une faille <strong>XSS</strong> (Cross-Site Scripting). <code>&lt;c:out&gt;</code> échappe les caractères spéciaux (<code>&lt;</code> devient <code>&amp;lt;</code>, etc.) par défaut (<code>escapeXml="true"</code>). Conclusion : toute donnée venant de l'utilisateur doit être affichée avec <code>&lt;c:out&gt;</code>. C'est l'équivalent, côté affichage, de ce que <code>PreparedStatement</code> apporte côté SQL.</div>
+
+<h2>6. Difficultés rencontrées et solutions</h2>
+<table>
+  <tr><th>Problème</th><th>Cause</th><th>Solution</th></tr>
+  <tr><td>Commandes <code>java</code>/<code>javac</code> introuvables</td><td>JDK installé mais absent du <code>PATH</code></td><td>Utilisation du chemin complet du JDK 17 et définition de <code>JAVA_HOME</code> pour démarrer Tomcat</td></tr>
+  <tr><td>Choix des jars JSTL</td><td>Tomcat 10 = Jakarta (<code>jakarta.*</code>), les anciens jars JSTL ciblent <code>javax.*</code></td><td>Jars JSTL migrés vers Jakarta ; en-tête <code>web.xml</code> Jakarta EE 6.0</td></tr>
+  <tr><td>Résultats différents à chaque exécution de <code>TestJDBC</code></td><td>Le programme modifie la base (INSERT/UPDATE/DELETE)</td><td>Réexécution du script SQL (avec <code>DROP DATABASE IF EXISTS</code>) pour repartir de l'état initial</td></tr>
+</table>
+
+<h2>7. Conclusion</h2>
+<p>Ce TP m'a permis de relier les trois couches d'une application Web Java : la <strong>base de données</strong> (MySQL), l'<strong>accès aux données</strong> (JDBC) et la <strong>présentation</strong> (JSP déployées sur Tomcat). J'ai retenu en particulier :</p>
+<ul>
+  <li>le rôle du driver JDBC comme implémentation des interfaces standard <code>java.sql</code>, et la nécessité de l'ajouter au classpath ;</li>
+  <li>la préférence pour <code>PreparedStatement</code> (sécurité contre l'injection SQL, typage) et l'usage de <code>executeUpdate()</code> pour contrôler le nombre de lignes modifiées ;</li>
+  <li>l'importance de fermer les ressources, idéalement avec try-with-resources ;</li>
+  <li>la configuration déclarative d'une application avec <code>web.xml</code> (page d'accueil, mapping d'URL, pages d'erreur) ;</li>
+  <li>la simplification des JSP grâce à EL et JSTL, et l'échappement de l'affichage avec <code>&lt;c:out&gt;</code>.</li>
+</ul>
+<p>Une suite naturelle serait de faire afficher dans <code>students.jsp</code> la vraie liste des étudiants de la base, en appelant le code JDBC depuis une servlet (modèle MVC) et en transmettant la liste à la JSP pour l'afficher avec <code>&lt;c:forEach&gt;</code>.</p>
+
+</body>
+</html>

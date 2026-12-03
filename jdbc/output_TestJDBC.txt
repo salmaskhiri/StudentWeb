@@ -1,0 +1,27 @@
+﻿Connexion etablie : MySQL 8.4.7
+
+=== 2. Tous les etudiants (Statement) ===
+ID   NAME       SECTION  GRADE
+1    Ali        GL       15,5
+2    Sarra      GL       12,0
+3    Youssef    RT       14,0
+4    Meriem     RT       17,0
+
+=== 3. Etudiants de la section GL (PreparedStatement) ===
+ID   NAME       SECTION  GRADE
+1    Ali        GL       15,5
+2    Sarra      GL       12,0
+
+=== 4. Mises a jour (executeUpdate) ===
+INSERT (Amine, GL, 13.5)       -> 1 ligne(s) affectee(s)
+UPDATE note de Sarra -> 16.0   -> 1 ligne(s) affectee(s)
+DELETE Youssef                 -> 1 ligne(s) affectee(s)
+
+=== 5. Contenu final de la table ===
+ID   NAME       SECTION  GRADE
+1    Ali        GL       15,5
+2    Sarra      GL       16,0
+4    Meriem     RT       17,0
+5    Amine      GL       13,5
+
+Connexion fermee.
